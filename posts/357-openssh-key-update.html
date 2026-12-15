@@ -1,0 +1,134 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>openssh key update</title><link rel="stylesheet" type="text/css" href="../css/default.css"><link rel="stylesheet" type="text/css" href="../css/code.css"><link rel="alternate" type="application/atom+xml" href="../feed/atom.xml" title="Atom 1.0"><link rel="alternate" type="application/rss+xml" href="../feed/rss.xml" title="RSS 2.0"><link rel="shortcut icon" href="../images/favicon.ico"></head><body><div id="navigation"><a href="../index.html">home</a>
+<a href="../blog.html">blog</a>
+<a href="../log.html">log</a>
+<a href="../feed/atom.xml">atom</a>
+<a href="../feed/rss.xml">rss</a>
+<a href="../about.html">about</a>
+<a href="../contact.html">contact</a></div><div id="content"><h1>openssh key update</h1><div class="info">December 15, 2026<br> #forgejo, #github, #gitlab, #openssh, #ssh-keygen</div><h2>Tl;DR</h2>
+<p>I had a 10 years old <code>openssh</code> key I used in many places. Don't be like
+me and refresh it once in a while.</p>
+<p>How do you pick a key type? Fresh <code>ssh-keygen</code> should normally have a
+reasonable default, but there are always exceptions like today where
+<a href="https://github.com/openssh/openssh-portable/commit/5b63da24d393ec5f08ec4371e09b692fc86587a8">the new default</a>
+was not released yet.
+I followed <a href="https://sourceware.org/glibc/wiki/SSDLC#Docment_Security_Requirements_.28PO.1.1.29"><code>sourceware.org</code></a>
+suggestion and refreshed the keys with <code>ssh-keygen -t ecdsa -b 384</code> for
+most hosts.</p>
+<p>How do you track all the places you need to change the keys in?
+Below I wrote a bit about a few hacks I do to manage <code>openssh</code> keys.</p>
+<h2>The Story</h2>
+<p>My first key was an <code>RSA-1024</code> key I did in 2005 when I stared using
+<code>linux</code>. Then I switched to a <code>DSA-1024</code> in 2009 when Gentoo project
+required me to provide some <code>openssh</code> keys.
+A bit later I was asked to switch my Gentoo key from <code>DSA-1024</code> to
+something more secure. I forgot the details, but I vaguely remember
+asking <code>crypto@gentoo.org</code> to update the documentation on how one gets
+the &quot;good&quot; key. I switched to the very slow <code>RSA-4096</code> in 2015.
+And about 3 weeks ago (Nov 2026) the internet became full of
+speculations about <code>ECDSA</code> and <code>RSA</code> long-term viability.
+I thought of refreshing my key from <code>RSA-4096</code> and used <code>ssh-keygen</code>
+defaults. I got <code>ED25519</code> key. Having uploaded it everywhere I found out
+that <code>openssh</code> changed
+<a href="https://github.com/openssh/openssh-portable/commit/5b63da24d393ec5f08ec4371e09b692fc86587a8">the default</a>
+to <code>ECDSA-384</code>. 2 weeks later I switched to <code>ECDSA-384</code>.</p>
+<p>For a long while I did not track where I uploaded by public part of
+<code>openssh</code> key and did not know what should I update once I rotate the
+key. <a href="https://fosstodon.org/@trofi/110983321704456105">In 2023</a> I
+started adding per-host identity files.</p>
+<h2>My Current <code>~/.ssh/config</code></h2>
+<p>Now I use the contents of my <code>~/.ssh/config</code> as a place to check what
+keys I should rotate and how I should do it:</p>
+<pre><code># $ cat ~/.ssh/config
+
+# Do not require explicit ssh-add
+# Follow glibc suggestions:
+#   https://sourceware.org/glibc/wiki/SSDLC#Docment_Security_Requirements_.28PO.1.1.29
+AddKeysToAgent 8h
+
+Host *
+    PasswordAuthentication yes
+    HostbasedAuthentication no
+
+Host lan-host-1
+    IdentityFile ~/.ssh/keys/id_mldsa44_ed25519_lan_host_1
+
+# $ fj user key list
+# To update:
+# $ fj user key upload --force -t 'slyfox@nz ssh-ecdsa 2026' ./id_ecdsa.pub
+# $ fj user key list
+# $ fj user key delete &lt;numeric-id&gt;
+Host codeberg.org
+    IdentityFile ~/.ssh/keys/id_ecdsa_codeberg_org
+
+# From https://sourceware.org/sourceware/accountinfo.html :
+# $ ssh gcc.gnu.org appendkey &lt; id_ecdsa.pub
+# &lt;test&gt;
+# $ ssh gcc.gnu.org replacekey &lt; id_ecdsa.pub
+Host gcc.gnu.org
+    IdentityFile ~/.ssh/keys/id_ecdsa_gcc_gnu_org
+
+# $ gh ssh-key add -t 'slyfox@nz ssh-ecdsa 2026' id_ecdsa.pub
+# $ gh ssh-key list
+# $ gh ssh-key delete &lt;numeric-id&gt;
+Host github.com
+    IdentityFile ~/.ssh/keys/id_ecdsa_github_com
+
+# $ GITLAB_HOST=gitlab.com glab ssh-key add -t 'slyfox@nz ssh-ecdsa 2026' id_ecdsa.pub
+# $ GITLAB_HOST=gitlab.com glab ssh-key list --show-id
+# $ GITLAB_HOST=gitlab.com glab ssh-key delete &lt;numeric-id&gt;
+Host gitlab.com
+    IdentityFile ~/.ssh/keys/id_ecdsa_gitlab_com
+
+# $ GITLAB_HOST=gitlab.freedesktop.org
+Host gitlab.freedesktop.org
+    IdentityFile ~/.ssh/keys/id_ecdsa_gitlab_freedeskop_org
+
+# Many more gitlab hosts
+# ...
+
+Host *
+    # Do not provide all known public keys, only the specified ones.
+    IdentitiesOnly yes
+    IdentityFile /dev/null
+</code></pre>
+<p>The <code>AddKeysToAgent</code> makes key loading to happen at the first <code>ssh</code> use
+time. <code>8h</code> makes it expire over time. <code>yes</code> would make it permanent.</p>
+<p>The <code>IdentityFile /dev/null</code> bit pointed out by
+<a href="https://fosstodon.org/@stuartl@longlandclan.id.au/110983630002520798">Stuart Longland</a>
+that without it all <code>IdentityFile</code> from various hosts will be tried and
+will likely start hitting limits of authentication failures with wrong
+keys.</p>
+<p>And all the infinite comments is hints on how to upload an <code>openssh</code> key
+to various forges: <code>fj</code> for <code>forgejo</code>-likes, <code>gh</code> for <code>github</code> and <code>glab</code>
+for <code>gitlab</code> instances.</p>
+<p>Fun fact: <code>fj</code> did not like my <code>ECDSA-384</code> key:</p>
+<pre><code>$ fj user key upload &lt;path&gt;
+Error: msg-user-key-upload-invalid_key
+
+Location:
+    src/user.rs:1181:5
+</code></pre>
+<p>This obscure error message was easy to fix with
+<a href="https://codeberg.org/forgejo-contrib/forgejo-cli/pulls/808"><code>PR#808</code></a>.
+Now it hinted at <code>--force</code> as a workaround tfor <code>fj</code> validation of the
+keys. Ideally the key validation should be fixed somewhere
+<a href="https://codeberg.org/forgejo-contrib/forgejo-cli/src/commit/579cbaec548f7845884bb6c60ae9e391fdcf47be/src/user.rs#L1182">here</a>
+as well:</p>
+<pre><code class="language-rust">    ftl_ensure!(
+        force || (trimmed.starts_with(&quot;ssh-&quot;) &amp;&amp; !trimmed.contains('\n')),
+        &quot;msg-user-key-add-invalid_key&quot;,
+        path = file.to_string_lossy(),
+    );
+</code></pre>
+<p>But I did not get to it yet. Do you want to? :) Should be a matter of
+adding a few more <code>openssh</code> key prefixes. Looks like I collected quite a
+few of them over time:</p>
+<pre><code>$ cat */*.pub | awk '{print $1}' | sort -u
+ecdsa-sha2-nistp384
+ssh-dss
+ssh-ed25519
+ssh-mldsa44-ed25519
+ssh-rsa
+</code></pre>
+<p>Have fun!</p>
+</div></body></html>

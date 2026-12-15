@@ -1,5 +1,132 @@
 <?xml version="1.0"?>
-<feed xmlns="http://www.w3.org/2005/Atom"><title>trofi - All posts</title><id>https://trofi.github.io/feed/atom.xml</id><updated>2026-12-15T00:00:00+00:00</updated><author><name>Sergei Trofimovich</name><email>slyich@gmail.com</email></author><link href="https://trofi.github.io/feed/atom.xml" rel="self"/><link href="https://trofi.github.io" rel="alternate"/><subtitle>trofi&apos;s blog</subtitle><entry><title>AoC of 2026</title><id>https://trofi.github.io/posts/356-AoC-of-2026.html</id><updated>2026-12-15T00:00:00+00:00</updated><link href="https://trofi.github.io/posts/356-AoC-of-2026.html" rel="alternate"/><published>2026-12-15T00:00:00+00:00</published><summary type="html">&lt;p&gt;This year I also participated in &lt;a href=&quot;https://adventofcode.com/2026&quot;&gt;&lt;code&gt;AoC&lt;/code&gt;&lt;/a&gt;.
+<feed xmlns="http://www.w3.org/2005/Atom"><title>trofi - All posts</title><id>https://trofi.github.io/feed/atom.xml</id><updated>2026-12-15T00:00:00+00:00</updated><author><name>Sergei Trofimovich</name><email>slyich@gmail.com</email></author><link href="https://trofi.github.io/feed/atom.xml" rel="self"/><link href="https://trofi.github.io" rel="alternate"/><subtitle>trofi&apos;s blog</subtitle><entry><title>openssh key update</title><id>https://trofi.github.io/posts/357-openssh-key-update.html</id><updated>2026-12-15T00:00:00+00:00</updated><link href="https://trofi.github.io/posts/357-openssh-key-update.html" rel="alternate"/><published>2026-12-15T00:00:00+00:00</published><summary type="html">&lt;h2&gt;Tl;DR&lt;/h2&gt;
+&lt;p&gt;I had a 10 years old &lt;code&gt;openssh&lt;/code&gt; key I used in many places. Don&apos;t be like
+me and refresh it once in a while.&lt;/p&gt;
+&lt;p&gt;How do you pick a key type? Fresh &lt;code&gt;ssh-keygen&lt;/code&gt; should normally have a
+reasonable default, but there are always exceptions like today where
+&lt;a href=&quot;https://github.com/openssh/openssh-portable/commit/5b63da24d393ec5f08ec4371e09b692fc86587a8&quot;&gt;the new default&lt;/a&gt;
+was not released yet.
+I followed &lt;a href=&quot;https://sourceware.org/glibc/wiki/SSDLC#Docment_Security_Requirements_.28PO.1.1.29&quot;&gt;&lt;code&gt;sourceware.org&lt;/code&gt;&lt;/a&gt;
+suggestion and refreshed the keys with &lt;code&gt;ssh-keygen -t ecdsa -b 384&lt;/code&gt; for
+most hosts.&lt;/p&gt;
+&lt;p&gt;How do you track all the places you need to change the keys in?
+Below I wrote a bit about a few hacks I do to manage &lt;code&gt;openssh&lt;/code&gt; keys.&lt;/p&gt;
+&lt;h2&gt;The Story&lt;/h2&gt;
+&lt;p&gt;My first key was an &lt;code&gt;RSA-1024&lt;/code&gt; key I did in 2005 when I stared using
+&lt;code&gt;linux&lt;/code&gt;. Then I switched to a &lt;code&gt;DSA-1024&lt;/code&gt; in 2009 when Gentoo project
+required me to provide some &lt;code&gt;openssh&lt;/code&gt; keys.
+A bit later I was asked to switch my Gentoo key from &lt;code&gt;DSA-1024&lt;/code&gt; to
+something more secure. I forgot the details, but I vaguely remember
+asking &lt;code&gt;crypto@gentoo.org&lt;/code&gt; to update the documentation on how one gets
+the &amp;quot;good&amp;quot; key. I switched to the very slow &lt;code&gt;RSA-4096&lt;/code&gt; in 2015.
+And about 3 weeks ago (Nov 2026) the internet became full of
+speculations about &lt;code&gt;ECDSA&lt;/code&gt; and &lt;code&gt;RSA&lt;/code&gt; long-term viability.
+I thought of refreshing my key from &lt;code&gt;RSA-4096&lt;/code&gt; and used &lt;code&gt;ssh-keygen&lt;/code&gt;
+defaults. I got &lt;code&gt;ED25519&lt;/code&gt; key. Having uploaded it everywhere I found out
+that &lt;code&gt;openssh&lt;/code&gt; changed
+&lt;a href=&quot;https://github.com/openssh/openssh-portable/commit/5b63da24d393ec5f08ec4371e09b692fc86587a8&quot;&gt;the default&lt;/a&gt;
+to &lt;code&gt;ECDSA-384&lt;/code&gt;. 2 weeks later I switched to &lt;code&gt;ECDSA-384&lt;/code&gt;.&lt;/p&gt;
+&lt;p&gt;For a long while I did not track where I uploaded by public part of
+&lt;code&gt;openssh&lt;/code&gt; key and did not know what should I update once I rotate the
+key. &lt;a href=&quot;https://fosstodon.org/@trofi/110983321704456105&quot;&gt;In 2023&lt;/a&gt; I
+started adding per-host identity files.&lt;/p&gt;
+&lt;h2&gt;My Current &lt;code&gt;~/.ssh/config&lt;/code&gt;&lt;/h2&gt;
+&lt;p&gt;Now I use the contents of my &lt;code&gt;~/.ssh/config&lt;/code&gt; as a place to check what
+keys I should rotate and how I should do it:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;# $ cat ~/.ssh/config
+
+# Do not require explicit ssh-add
+# Follow glibc suggestions:
+#   https://sourceware.org/glibc/wiki/SSDLC#Docment_Security_Requirements_.28PO.1.1.29
+AddKeysToAgent 8h
+
+Host *
+    PasswordAuthentication yes
+    HostbasedAuthentication no
+
+Host lan-host-1
+    IdentityFile ~/.ssh/keys/id_mldsa44_ed25519_lan_host_1
+
+# $ fj user key list
+# To update:
+# $ fj user key upload --force -t &apos;slyfox@nz ssh-ecdsa 2026&apos; ./id_ecdsa.pub
+# $ fj user key list
+# $ fj user key delete &amp;lt;numeric-id&amp;gt;
+Host codeberg.org
+    IdentityFile ~/.ssh/keys/id_ecdsa_codeberg_org
+
+# From https://sourceware.org/sourceware/accountinfo.html :
+# $ ssh gcc.gnu.org appendkey &amp;lt; id_ecdsa.pub
+# &amp;lt;test&amp;gt;
+# $ ssh gcc.gnu.org replacekey &amp;lt; id_ecdsa.pub
+Host gcc.gnu.org
+    IdentityFile ~/.ssh/keys/id_ecdsa_gcc_gnu_org
+
+# $ gh ssh-key add -t &apos;slyfox@nz ssh-ecdsa 2026&apos; id_ecdsa.pub
+# $ gh ssh-key list
+# $ gh ssh-key delete &amp;lt;numeric-id&amp;gt;
+Host github.com
+    IdentityFile ~/.ssh/keys/id_ecdsa_github_com
+
+# $ GITLAB_HOST=gitlab.com glab ssh-key add -t &apos;slyfox@nz ssh-ecdsa 2026&apos; id_ecdsa.pub
+# $ GITLAB_HOST=gitlab.com glab ssh-key list --show-id
+# $ GITLAB_HOST=gitlab.com glab ssh-key delete &amp;lt;numeric-id&amp;gt;
+Host gitlab.com
+    IdentityFile ~/.ssh/keys/id_ecdsa_gitlab_com
+
+# $ GITLAB_HOST=gitlab.freedesktop.org
+Host gitlab.freedesktop.org
+    IdentityFile ~/.ssh/keys/id_ecdsa_gitlab_freedeskop_org
+
+# Many more gitlab hosts
+# ...
+
+Host *
+    # Do not provide all known public keys, only the specified ones.
+    IdentitiesOnly yes
+    IdentityFile /dev/null
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;The &lt;code&gt;AddKeysToAgent&lt;/code&gt; makes key loading to happen at the first &lt;code&gt;ssh&lt;/code&gt; use
+time. &lt;code&gt;8h&lt;/code&gt; makes it expire over time. &lt;code&gt;yes&lt;/code&gt; would make it permanent.&lt;/p&gt;
+&lt;p&gt;The &lt;code&gt;IdentityFile /dev/null&lt;/code&gt; bit pointed out by
+&lt;a href=&quot;https://fosstodon.org/@stuartl@longlandclan.id.au/110983630002520798&quot;&gt;Stuart Longland&lt;/a&gt;
+that without it all &lt;code&gt;IdentityFile&lt;/code&gt; from various hosts will be tried and
+will likely start hitting limits of authentication failures with wrong
+keys.&lt;/p&gt;
+&lt;p&gt;And all the infinite comments is hints on how to upload an &lt;code&gt;openssh&lt;/code&gt; key
+to various forges: &lt;code&gt;fj&lt;/code&gt; for &lt;code&gt;forgejo&lt;/code&gt;-likes, &lt;code&gt;gh&lt;/code&gt; for &lt;code&gt;github&lt;/code&gt; and &lt;code&gt;glab&lt;/code&gt;
+for &lt;code&gt;gitlab&lt;/code&gt; instances.&lt;/p&gt;
+&lt;p&gt;Fun fact: &lt;code&gt;fj&lt;/code&gt; did not like my &lt;code&gt;ECDSA-384&lt;/code&gt; key:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;$ fj user key upload &amp;lt;path&amp;gt;
+Error: msg-user-key-upload-invalid_key
+
+Location:
+    src/user.rs:1181:5
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;This obscure error message was easy to fix with
+&lt;a href=&quot;https://codeberg.org/forgejo-contrib/forgejo-cli/pulls/808&quot;&gt;&lt;code&gt;PR#808&lt;/code&gt;&lt;/a&gt;.
+Now it hinted at &lt;code&gt;--force&lt;/code&gt; as a workaround tfor &lt;code&gt;fj&lt;/code&gt; validation of the
+keys. Ideally the key validation should be fixed somewhere
+&lt;a href=&quot;https://codeberg.org/forgejo-contrib/forgejo-cli/src/commit/579cbaec548f7845884bb6c60ae9e391fdcf47be/src/user.rs#L1182&quot;&gt;here&lt;/a&gt;
+as well:&lt;/p&gt;
+&lt;pre&gt;&lt;code class=&quot;language-rust&quot;&gt;    ftl_ensure!(
+        force || (trimmed.starts_with(&amp;quot;ssh-&amp;quot;) &amp;amp;&amp;amp; !trimmed.contains(&apos;\n&apos;)),
+        &amp;quot;msg-user-key-add-invalid_key&amp;quot;,
+        path = file.to_string_lossy(),
+    );
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;But I did not get to it yet. Do you want to? :) Should be a matter of
+adding a few more &lt;code&gt;openssh&lt;/code&gt; key prefixes. Looks like I collected quite a
+few of them over time:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;$ cat */*.pub | awk &apos;{print $1}&apos; | sort -u
+ecdsa-sha2-nistp384
+ssh-dss
+ssh-ed25519
+ssh-mldsa44-ed25519
+ssh-rsa
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Have fun!&lt;/p&gt;
+</summary></entry><entry><title>AoC of 2026</title><id>https://trofi.github.io/posts/356-AoC-of-2026.html</id><updated>2026-12-15T00:00:00+00:00</updated><link href="https://trofi.github.io/posts/356-AoC-of-2026.html" rel="alternate"/><published>2026-12-15T00:00:00+00:00</published><summary type="html">&lt;p&gt;This year I also participated in &lt;a href=&quot;https://adventofcode.com/2026&quot;&gt;&lt;code&gt;AoC&lt;/code&gt;&lt;/a&gt;.
 My solutions: &lt;a href=&quot;https://codeberg.org/trofi/AoC/src/branch/main/2026&quot;&gt;https://codeberg.org/trofi/AoC/src/branch/main/2026&lt;/a&gt;.
 I failed to solve the last problem so far.
 As usual I tried to solve the problems within 24 hours of publish
@@ -5124,14 +5251,5 @@ closer to incomplete &lt;code&gt;struct&lt;/code&gt; initialization
 But now it causes performance problems if the union branches are
 different in size.&lt;/p&gt;
 &lt;p&gt;I suspect we&apos;ll see a few more projects affected by this change.&lt;/p&gt;
-&lt;p&gt;Have fun!&lt;/p&gt;
-</summary></entry><entry><title>ski 1.5.0 is out</title><id>https://trofi.github.io/posts/327-ski-1.5.0-is-out.html</id><updated>2024-11-23T00:00:00+00:00</updated><link href="https://trofi.github.io/posts/327-ski-1.5.0-is-out.html" rel="alternate"/><published>2024-11-23T00:00:00+00:00</published><summary type="html">&lt;p&gt;TL;DR: &lt;a href=&quot;https://github.com/trofi/ski/releases/tag/v1.5.0&quot;&gt;&lt;code&gt;ski-1.5.0&lt;/code&gt;&lt;/a&gt; is
-available for download!&lt;/p&gt;
-&lt;p&gt;It is primarily a maintenance release that completely removes &lt;code&gt;motif&lt;/code&gt; and
-&lt;code&gt;gtk&lt;/code&gt; backends, fixes building against &lt;code&gt;C23&lt;/code&gt; toolchains and adds a small
-&lt;code&gt;-initramfs&lt;/code&gt; option to supply separate &lt;code&gt;initramfs&lt;/code&gt; file to be used along
-with emulated kernel.&lt;/p&gt;
-&lt;p&gt;&lt;a href=&quot;https://trofi.github.io/posts/255-ski-1.4.0-is-out.html&quot;&gt;&lt;code&gt;1.4.0&lt;/code&gt;&lt;/a&gt; announcement has a few hints
-on how to run it.&lt;/p&gt;
 &lt;p&gt;Have fun!&lt;/p&gt;
 </summary></entry></feed>
